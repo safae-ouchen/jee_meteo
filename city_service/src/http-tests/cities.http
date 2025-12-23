@@ -1,0 +1,14 @@
+### 1) Ajouter une ville
+POST http://localhost:8081/cities
+Content-Type: application/json
+
+{
+  "name": "Rabat",
+  "country": "Maroc"
+}
+
+### 2) Lister les villes
+GET http://localhost:8081/cities
+
+### 3) Météo de la ville id=1
+GET http://localhost:8081/cities/1/weather

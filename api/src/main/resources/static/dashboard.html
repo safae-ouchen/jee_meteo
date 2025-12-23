@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard Météo – Microservices</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f3f4f6;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #555;
+            margin-bottom: 20px;
+        }
+
+        #loader, #error {
+            text-align: center;
+            margin: 10px 0;
+        }
+        #error {
+            color: #c53030;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 16px;
+        }
+
+        .city-card {
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 14px 16px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .city-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .city-name {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        .country {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .alert {
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .alert-info {
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+        .alert-warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .alert-danger {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .section-title {
+            font-size: 0.9rem;
+            font-weight: bold;
+            margin-top: 4px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 4px;
+            font-size: 0.8rem;
+        }
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 4px 6px;
+            text-align: left;
+        }
+        th {
+            background: #f9fafb;
+            font-weight: 600;
+        }
+
+        .footer {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Dashboard Météo</h1>
+<p class="subtitle">villes → météo → alertes → historique</p>
+
+<div id="loader">Chargement des données...</div>
+<div id="error"></div>
+
+<div id="dashboard" class="grid"></div>
+
+<div class="footer">
+    Données fournies par vos microservices (city, weather, alert, history).
+</div>
+
+<script>
+    function formatDate(isoString) {
+        if (!isoString) return "";
+        const d = new Date(isoString);
+        if (isNaN(d.getTime())) return isoString;
+        return d.toLocaleString();
+    }
+
+    // Appel du dashboard REST JSON
+    fetch('/dashboard')
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Erreur HTTP : ' + response.status);
+            }
+            return response.json();
+        })
+        .then(data => {
+            document.getElementById('loader').style.display = 'none';
+            const container = document.getElementById('dashboard');
+
+            if (!Array.isArray(data) || data.length === 0) {
+                container.innerHTML = "<p>Aucune ville trouvée.</p>";
+                return;
+            }
+
+            data.forEach(cityDashboard => {
+                const card = document.createElement('div');
+                card.className = 'city-card';
+
+                // --- Header ville + pays + alerte
+                const header = document.createElement('div');
+                header.className = 'city-header';
+
+                const titleDiv = document.createElement('div');
+                const cityName = document.createElement('div');
+                cityName.className = 'city-name';
+                cityName.textContent = cityDashboard.city || "Ville inconnue";
+
+                const country = document.createElement('div');
+                country.className = 'country';
+                country.textContent = cityDashboard.country || "Pays inconnu";
+
+                titleDiv.appendChild(cityName);
+                titleDiv.appendChild(country);
+
+                const alertDiv = document.createElement('div');
+                const alert = cityDashboard.currentAlert || {};
+                const level = (alert.level || 'INFO').toUpperCase();
+                let alertClass = 'alert-info';
+                if (level === 'WARNING') alertClass = 'alert-warning';
+                if (level === 'ALERT' || level === 'DANGER') alertClass = 'alert-danger';
+
+                alertDiv.className = 'alert ' + alertClass;
+                alertDiv.textContent = alert.alertMessage
+                    || alert.message
+                    || "Aucune alerte en cours";
+
+                header.appendChild(titleDiv);
+                header.appendChild(alertDiv);
+                card.appendChild(header);
+
+                // --- Historique (on limite aux 10 dernières entrées)
+                const history = (cityDashboard.history || []).slice(-10).reverse();
+
+                const historyTitle = document.createElement('div');
+                historyTitle.className = 'section-title';
+                historyTitle.textContent = "Historique récent";
+                card.appendChild(historyTitle);
+
+                if (history.length > 0) {
+                    const table = document.createElement('table');
+                    const thead = document.createElement('thead');
+                    thead.innerHTML = `
+                        <tr>
+                            <th>Date</th>
+                            <th>Température (°C)</th>
+                            <th>Humidité (%)</th>
+                            <th>Description</th>
+                        </tr>
+                    `;
+                    table.appendChild(thead);
+
+                    const tbody = document.createElement('tbody');
+                    history.forEach(h => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>${formatDate(h.weatherTimestamp || h.savedAt)}</td>
+                            <td>${h.temperature ?? ''}</td>
+                            <td>${h.humidity ?? ''}</td>
+                            <td>${h.description || h.condition || ''}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                    table.appendChild(tbody);
+                    card.appendChild(table);
+                } else {
+                    const p = document.createElement('p');
+                    p.textContent = "Pas d'historique disponible pour cette ville.";
+                    card.appendChild(p);
+                }
+
+                container.appendChild(card);
+            });
+        })
+        .catch(err => {
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('error').textContent =
+                "Erreur lors du chargement du dashboard : " + err.message;
+        });
+</script>
+
+</body>
+</html>
